@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover"
+    />
+    <title>Моторика — четырёхтактный двигатель I4 в 3D</title>
+    <meta name="theme-color" content="#0c1017" />
+    <style>
+      /*fonts*/ /*styles*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 44 34" aria-hidden="true">
+          <path fill="#3679ff" d="M0 30 13 4H22L9 30ZM13 30 26 4H35L22 30Z" />
+          <path fill="#7aabff" d="M26 30 36.8 8.4 42 19 36.5 30Z" /></svg
+        >Моторика
+      </div>
+      <nav aria-label="Вид двигателя">
+        <button data-mode="full"><i data-i="box"></i>Сборка</button>
+        <button data-mode="cut" class="on"><i data-i="cut"></i>Разрез</button>
+        <button data-mode="explode"><i data-i="explode"></i>Разборка</button>
+      </nav>
+      <div class="utilities">
+        <button id="guide" title="Справочник" aria-label="Справочник">
+          <i data-i="book"></i><span>Справочник</span>
+        </button>
+        <button id="help" title="Управление" aria-label="Управление">
+          <i data-i="help"></i>
+        </button>
+        <button id="screen" title="На весь экран" aria-label="На весь экран">
+          <i data-i="expand"></i>
+        </button>
+      </div>
+    </header>
+    <main>
+      <div id="space">
+        <canvas
+          id="engine"
+          tabindex="0"
+          aria-label="Модель двигателя. Перетаскивайте для вращения, прокручивайте для масштабирования, выберите деталь для описания."
+        ></canvas>
+        <div class="loading" id="loading">Загрузка 3D-модели…</div>
+        <svg id="leaders" width="100%" height="100%" aria-hidden="true"></svg>
+        <div id="labels"></div>
+      </div>
+      <div class="intro">
+        <h1>Двигатель I4</h1>
+        <div class="specs">2,0 л <b></b> DOHC <b></b> 16 клапанов</div>
+        <button id="layers">
+          <i data-i="layers"></i> Слои модели <i data-i="down"></i>
+        </button>
+      </div>
+      <div id="inspect" hidden>
+        <strong></strong><button id="return">← К двигателю</button>
+      </div>
+      <div class="tools">
+        <div>
+          <button id="plus" title="Приблизить (+)" aria-label="Приблизить">
+            <i data-i="plus"></i></button
+          ><button id="minus" title="Отдалить (−)" aria-label="Отдалить">
+            <i data-i="minus"></i>
+          </button>
+        </div>
+        <div>
+          <button
+            id="home"
+            title="Исходный ракурс (R)"
+            aria-label="Исходный ракурс"
+          >
+            <i data-i="home"></i>
+          </button>
+          <button
+            id="tags"
+            title="Подписи деталей (L)"
+            aria-label="Подписи деталей"
+            aria-pressed="true"
+          >
+            <i data-i="tag"></i>
+          </button>
+        </div>
+      </div>
+      <svg id="axis" viewBox="-43 -43 86 86" aria-hidden="true"></svg>
+      <div class="hint">
+        <i data-i="mouse"></i>Вращайте модель и нажимайте на детали
+      </div>
+      <aside hidden id="panel" aria-label="Детали двигателя">
+        <div class="panelHead">
+          <h2></h2>
+          <button id="closePanel" aria-label="Закрыть">
+            <i data-i="close"></i>
+          </button>
+        </div>
+        <div id="panelBody"></div>
+      </aside>
+    </main>
+    <footer>
+      <div class="player">
+        <div class="transport">
+          <button id="prev" title="Назад на 5°" aria-label="Назад на 5°">
+            <i data-i="prev"></i>
+          </button>
+          <button id="play" title="Запустить (Пробел)" aria-label="Запустить">
+            <i data-i="play"></i>
+          </button>
+          <button id="next" title="Вперёд на 5°" aria-label="Вперёд на 5°">
+            <i data-i="next"></i>
+          </button>
+          <div class="speed">
+            <button
+              id="rate"
+              aria-label="Скорость воспроизведения"
+              aria-expanded="false"
+            >
+              <span>1×</span><i data-i="down"></i>
+            </button>
+            <div hidden id="rates"></div>
+          </div>
+        </div>
+        <div class="timeline">
+          <div class="strokes">
+            <button style="--c: #458fff">Впуск</button
+            ><button style="--c: #a482ff">Сжатие</button
+            ><button style="--c: #ff923e">Рабочий ход</button
+            ><button style="--c: #54c8bb">Выпуск</button>
+          </div>
+          <div class="meter">
+            <div id="track"></div>
+            <input
+              id="angle"
+              aria-label="Угол коленчатого вала для первого цилиндра"
+              type="range"
+              min="0"
+              max="720"
+              step="1"
+              value="471"
+            />
+          </div>
+          <div class="scale">
+            <span>0°</span><span>180°</span><span>360°</span><span>540°</span
+            ><span>720°</span>
+          </div>
+        </div>
+        <div class="readout">
+          <output for="angle">471°</output
+          ><button id="cycle" title="Как устроен рабочий цикл">
+            Цилиндр 1 <i data-i="info"></i>
+          </button>
+        </div>
+      </div>
+    </footer>
+    <dialog id="modal">
+      <div class="panelHead">
+        <h2>Управление</h2>
+        <button id="closeModal" aria-label="Закрыть">
+          <i data-i="close"></i>
+        </button>
+      </div>
+      <div id="contents"></div>
+    </dialog>
+    <script>
+      /*bundle*/
+    </script>
+  </body>
+</html>
