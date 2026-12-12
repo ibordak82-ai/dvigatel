@@ -2,7 +2,7 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test motion.test.mjs",
+    "test": "node --test motion.test.mjs engine.test.mjs",
     "test:browser": "node ui.test.mjs"
   },
   "dependencies": {

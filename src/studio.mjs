@@ -31,8 +31,78 @@ export function studio(renderer) {
   });
   return texture;
 }
+const screenVertex = `
+  varying vec2 v;
+  void main() {
+    v = uv;
+    gl_Position = vec4(position.xy, 0., 1.);
+  }`;
+
+// Extract bright metal reflections in linear HDR, then blur at quarter resolution.
+function createBloom() {
+  const options = { type: T.HalfFloatType, depthBuffer: false };
+  const bright = new T.WebGLRenderTarget(1, 1, options);
+  const horizontal = new T.WebGLRenderTarget(1, 1, options);
+  const direction = new T.Vector2();
+  const pass = new T.ShaderMaterial({
+    depthWrite: false,
+    depthTest: false,
+    uniforms: {
+      source: { value: null },
+      stepUV: { value: direction },
+      extract: { value: false },
+    },
+    vertexShader: screenVertex,
+    fragmentShader: `
+      varying vec2 v;
+      uniform sampler2D source;
+      uniform vec2 stepUV;
+      uniform bool extract;
+
+      vec3 highlights(vec2 offset) {
+        vec3 light = texture2D(source, v + stepUV * offset).rgb;
+        float peak = max(light.r, max(light.g, light.b));
+        return min(light, vec3(5.)) * smoothstep(.65, 1.65, peak);
+      }
+      void main() {
+        vec3 sum;
+        if (extract) {
+          sum = .25 * (highlights(vec2(-1., -1.)) + highlights(vec2(1., -1.))
+                     + highlights(vec2(-1., 1.)) + highlights(vec2(1., 1.)));
+        } else {
+          sum = texture2D(source, v).rgb * .227027;
+          for (int i = -1; i <= 1; i += 2) {
+            vec2 offset = float(i) * stepUV;
+            sum += texture2D(source, v + offset * 1.384615).rgb * .316216;
+            sum += texture2D(source, v + offset * 3.230769).rgb * .070270;
+          }
+        }
+        gl_FragColor = vec4(sum, 1.);
+      }`,
+  });
+  return (buffer, renderPass) => {
+    const width = Math.ceil(buffer.width / 4);
+    const height = Math.ceil(buffer.height / 4);
+    bright.setSize(width, height);
+    horizontal.setSize(width, height);
+    pass.uniforms.extract.value = true;
+    pass.uniforms.source.value = buffer.texture;
+    direction.set(1 / buffer.width, 1 / buffer.height);
+    renderPass(pass, bright);
+    pass.uniforms.extract.value = false;
+    pass.uniforms.source.value = bright.texture;
+    direction.set(1 / width, 0);
+    renderPass(pass, horizontal);
+    pass.uniforms.source.value = horizontal.texture;
+    direction.set(0, 1 / height);
+    renderPass(pass, bright);
+    return bright.texture;
+  };
+}
+
 // Depth-aware contact shading gives narrow gaps between the moving parts definition.
-export function composite(renderer, scene, camera) {
+export function composite(renderer, scene, camera, graphics, supported) {
+  if (!supported) return () => renderer.render(scene, camera);
   const buffer = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1),
     samples: renderer.getPixelRatio() > 1.45 ? 2 : 4,
@@ -47,15 +117,21 @@ export function composite(renderer, scene, camera) {
     uniforms: {
       color: { value: buffer.texture },
       depth: { value: buffer.depthTexture },
+      bloom: { value: null },
+      glow: { value: 0 },
+      enhanced: { value: false },
+      shadowStrength: { value: 4.8 },
       size: { value: resolution },
       near: { value: camera.near },
       far: { value: camera.far },
       fov: { value: 2 * Math.tan((camera.fov * Math.PI) / 360) },
     },
-    vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    vertexShader: screenVertex,
     fragmentShader: `
  varying vec2 v;
- uniform sampler2D color,depth;
+ uniform sampler2D color,depth,bloom;
+ uniform float glow,shadowStrength;
+ uniform bool enhanced;
  uniform vec2 size;
  uniform float near,far,fov;
  float distanceAt(vec2 q){float z=textureLod(depth,q,0.).x;return near*far/(far-z*(far-near));}
@@ -66,38 +142,65 @@ export function composite(renderer, scene, camera) {
  }
  void main(){
  vec4 raw=texture2D(color,v);
- if(raw.a<.01){gl_FragColor=vec4(0.);return;}
+ vec3 halo = glow > 0. ? texture2D(bloom, v).rgb * glow : vec3(0.);
+ if(raw.a<.01){
+   // Keep the CSS backdrop visible through the outer glow.
+   vec3 light = min(halo * .46, vec3(.5));
+   gl_FragColor = vec4(light, max(light.r, max(light.g, light.b)));
+   return;
+ }
  vec3 p=positionAt(v);
  vec3 n=normalize(cross(tangent(p,vec2(1./size.x,0.)),tangent(p,vec2(0.,1./size.y))));
  float theta=6.283*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  vec2 dir=vec2(cos(theta),sin(theta));float ao=0.;
- for(int i=0;i<24;i++){
- float t=(float(i)+.5)/24.;
+ int taps = enhanced ? 40 : 24;
+ for(int i=0;i<taps;i++){
+ float t=(float(i)+.5)/float(taps);
  vec2 off=dir*(1.45+(.018+.57*t*t)*size.y/(-p.z*fov))/size;
  vec3 d=positionAt(v+off)-p;
  float l=max(length(d),.0001);
  ao+=max(0.,dot(n,d)/l-.075)*max(0.,1.-l*1.36);
  dir=mat2(-.737,.675,-.675,-.737)*dir;
  }
- float shade=exp(-4.8*ao/24.);
- gl_FragColor=vec4(raw.rgb*shade/max(.15,raw.a),raw.a);
+ float shade=exp(-shadowStrength*ao/float(taps));
+ vec3 surface = raw.rgb * shade / max(.15, raw.a);
+ if (enhanced) {
+   float edge = pow(1. - clamp(dot(n, normalize(-p)), 0., 1.), 3.);
+   vec3 strip = mix(vec3(.94,.52,.22), vec3(.16,.54,1.), smoothstep(-.5,.5,n.x));
+   surface += strip * edge * shade * (.12 + .18 * abs(n.x));
+   surface += halo * .35;
+   // Roll off bright reflections without losing the colour of the gases.
+   float peak = max(surface.r, max(surface.g, surface.b));
+   if (peak > 1.) surface *= (1. + .62 * log(peak)) / peak;
+ }
+ gl_FragColor=vec4(surface,raw.a);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  gl_FragColor.rgb*=raw.a;
  }`,
   });
-  screen.add(new T.Mesh(new T.PlaneGeometry(2, 2), shader));
-  const supported = renderer.extensions.has("EXT_color_buffer_float");
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), shader);
+  screen.add(quad);
+  function renderPass(material, target) {
+    quad.material = material;
+    renderer.setRenderTarget(target);
+    renderer.render(screen, orthographic);
+  }
+  let bloom;
   return () => {
-    if (!supported) {
-      renderer.render(scene, camera);
-      return;
-    }
     renderer.getDrawingBufferSize(resolution);
     buffer.setSize(resolution.x, resolution.y);
     renderer.setRenderTarget(buffer);
     renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
-    renderer.render(screen, orthographic);
+    const { enhanced, glow, shadows } = graphics;
+    const uniforms = shader.uniforms;
+    uniforms.enhanced.value = enhanced;
+    uniforms.shadowStrength.value = enhanced ? 11 * shadows : 4.8;
+    uniforms.glow.value = enhanced ? glow : 0;
+    if (enhanced && glow > 0) {
+      bloom ??= createBloom();
+      uniforms.bloom.value = bloom(buffer, renderPass);
+    }
+    renderPass(shader, null);
   };
 }

@@ -23,13 +23,17 @@ try {
     "Для модели нужен WebGL 2. Включите аппаратное ускорение в браузере.";
   throw e;
 }
-renderer.setPixelRatio(
-  Math.min(
-    devicePixelRatio,
-    1.75,
-    Math.max(1, Math.sqrt(2400000 / (innerWidth * innerHeight))),
-  ),
-);
+const supportsEffects = renderer.extensions.has("EXT_color_buffer_float");
+const graphics = { enhanced: false, glow: 0.45, shadows: 0.65 };
+function pixelRatio() {
+  const budget = graphics.enhanced ? 3600000 : 2400000;
+  return Math.min(
+    graphics.enhanced ? Math.max(devicePixelRatio, 1.35) : devicePixelRatio,
+    graphics.enhanced ? 2 : 1.75,
+    Math.max(1, Math.sqrt(budget / (innerWidth * innerHeight))),
+  );
+}
+renderer.setPixelRatio(pixelRatio());
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true;
@@ -38,7 +42,7 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(29, 1, 0.45, 125);
 scene.environment = studio(renderer);
 scene.environmentIntensity = 0.89;
-const drawScene = composite(renderer, scene, camera);
+const drawScene = composite(renderer, scene, camera, graphics, supportsEffects);
 function sun(col, i, x, y, z) {
   const s = new T.DirectionalLight(col, i);
   s.position.set(x, y, z);
@@ -59,8 +63,8 @@ Object.assign(key.shadow.camera, {
 key.shadow.normalBias = 0.022;
 key.shadow.bias = -0.00017;
 key.shadow.radius = 2;
-sun(0x8bbaff, 3.1, 4, 6, -6);
-sun(0xcfe7ff, 0.91, 5, 2, 6);
+const rim = sun(0x8bbaff, 3.1, 4, 6, -6);
+const fill = sun(0xcfe7ff, 0.91, 5, 2, 6);
 const model = build(scene),
   controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
@@ -84,6 +88,77 @@ let tween = null,
   solo = "";
 const hidden = new Set(),
   reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+const graphicsPanel = $("#graphicsPanel");
+const enhancedMode = $("[name=quality][value=enhanced]");
+const graphicsKey = "motorika.graphics";
+if (!supportsEffects) {
+  enhancedMode.disabled = true;
+  $("#qualityHint").textContent =
+    "Браузер не поддерживает улучшенные эффекты WebGL на этом устройстве.";
+} else {
+  try {
+    const saved = JSON.parse(localStorage.getItem(graphicsKey));
+    enhancedMode.checked = saved?.enhanced === true;
+    for (const name of ["glow", "shadows"]) {
+      if (Number.isFinite(saved?.[name]))
+        $("#" + name).value = saved[name] * 100;
+    }
+  } catch {
+    // Storage may be blocked, including when opening the standalone HTML file.
+  }
+}
+function applyGraphics() {
+  const enhanced = supportsEffects && enhancedMode.checked;
+  if (enhanced !== graphics.enhanced) model.setFinish(enhanced);
+  graphics.enhanced = enhanced;
+  for (const name of ["glow", "shadows"]) {
+    const slider = $("#" + name);
+    const value = slider.valueAsNumber;
+    graphics[name] = value / 100;
+    slider.style.setProperty("--level", value + "%");
+    slider.setAttribute("aria-valuetext", value + "%");
+    $("#" + name + "Value").textContent = value + "%";
+  }
+  $("#effects").hidden = !enhanced;
+  $("#qualityHint").hidden = enhanced;
+  $("#graphics").classList.toggle("enhanced", enhanced);
+  space.classList.toggle("enhanced", enhanced);
+  key.color.setHex(enhanced ? 0xffdfbc : 0xfff8ef);
+  key.intensity = enhanced ? 3.6 : 2.72;
+  rim.color.setHex(enhanced ? 0x589fff : 0x8bbaff);
+  rim.intensity = enhanced ? 6.2 : 3.1;
+  fill.intensity = enhanced ? 0.48 : 0.91;
+  scene.environmentIntensity = enhanced ? 0.61 : 0.89;
+  renderer.toneMappingExposure = enhanced ? 0.94 : 1.02;
+  if (renderer.getPixelRatio() !== pixelRatio())
+    renderer.setPixelRatio(pixelRatio());
+  dirty = true;
+}
+applyGraphics();
+graphicsPanel.addEventListener("input", applyGraphics);
+graphicsPanel.addEventListener("change", () => {
+  try {
+    localStorage.setItem(graphicsKey, JSON.stringify(graphics));
+  } catch {
+    // The current tab can still use the selected quality.
+  }
+});
+function showGraphics(open) {
+  graphicsPanel.hidden = !open;
+  $("#graphics").setAttribute("aria-expanded", String(open));
+  if (open) graphicsPanel.querySelector("input:checked").focus();
+  else $("#graphics").focus();
+}
+on("#graphics", () => showGraphics(graphicsPanel.hidden));
+on("#closeGraphics", () => showGraphics(false));
+document.addEventListener("pointerdown", (event) => {
+  if (
+    !graphicsPanel.hidden &&
+    !event.target.closest("#graphics, #graphicsPanel")
+  )
+    showGraphics(false);
+});
 const ref = new T.Vector3(-0.66, 0.383, 1).normalize();
 const center = () =>
   solo
@@ -111,9 +186,11 @@ function reset(instant = false) {
       ? new T.Vector3(1, 0.35, 0.48).normalize()
       : solo === "timing"
         ? new T.Vector3(-1, 0.16, 0.55).normalize()
-        : target && !solo
-          ? new T.Vector3(-0.87, 0.59, 1).normalize()
-          : ref;
+        : solo === "exhaust"
+          ? new T.Vector3(0.68, 0.26, -1).normalize()
+          : target && !solo
+            ? new T.Vector3(-0.87, 0.59, 1).normalize()
+            : ref;
   const c = center(),
     pos = dir
       .clone()
@@ -147,7 +224,7 @@ function resize() {
   if (w <= 800 && innerHeight > 560)
     distance = Math.max(25.3, 28.8 / camera.aspect);
   camera.updateProjectionMatrix();
-  renderer.setSize(w, h, false);
+  renderer.setDrawingBufferSize(w, h, pixelRatio());
   reset(true);
 }
 new ResizeObserver(resize).observe(space);
@@ -591,6 +668,10 @@ document.addEventListener("fullscreenchange", () => {
 });
 document.addEventListener("keydown", (e) => {
   if (modal.open || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!graphicsPanel.hidden) {
+    if (e.code === "Escape") showGraphics(false);
+    if (e.code === "Escape" || graphicsPanel.contains(e.target)) return;
+  }
   if (e.code === "Escape") {
     if (solo) exitSolo();
     closePanel();

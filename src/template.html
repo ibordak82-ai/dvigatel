@@ -29,6 +29,15 @@
         <button id="guide" title="Справочник" aria-label="Справочник">
           <i data-i="book"></i><span>Справочник</span>
         </button>
+        <button
+          id="graphics"
+          title="Графика"
+          aria-label="Графика"
+          aria-expanded="false"
+          aria-controls="graphicsPanel"
+        >
+          <i data-i="graphics"></i><span>Графика</span>
+        </button>
         <button id="help" title="Управление" aria-label="Управление">
           <i data-i="help"></i>
         </button>
@@ -36,6 +45,54 @@
           <i data-i="expand"></i>
         </button>
       </div>
+      <section id="graphicsPanel" aria-labelledby="graphicsTitle" hidden>
+        <div class="panelHead">
+          <h2 id="graphicsTitle">Качество графики</h2>
+          <button id="closeGraphics" aria-label="Закрыть настройки графики">
+            <i data-i="close"></i>
+          </button>
+        </div>
+        <div class="quality" role="radiogroup" aria-labelledby="graphicsTitle">
+          <label
+            ><input type="radio" name="quality" value="standard" checked /><span
+              >Обычная</span
+            ></label
+          >
+          <label
+            ><input type="radio" name="quality" value="enhanced" /><span
+              >Улучшенная</span
+            ></label
+          >
+        </div>
+        <p id="qualityHint">
+          В улучшенном режиме шейдеры добавляют контровой свет, мягкие блики и
+          глубокие тени.
+        </p>
+        <div id="effects" hidden>
+          <label
+            >Свечение бликов <span id="glowValue"></span>
+            <input
+              id="glow"
+              type="range"
+              min="0"
+              max="100"
+              value="45"
+              aria-label="Свечение бликов"
+            />
+          </label>
+          <label
+            >Глубина теней <span id="shadowsValue"></span>
+            <input
+              id="shadows"
+              type="range"
+              min="0"
+              max="100"
+              value="65"
+              aria-label="Глубина теней"
+            />
+          </label>
+        </div>
+      </section>
     </header>
     <main>
       <div id="space">

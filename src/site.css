@@ -134,11 +134,115 @@ nav .on {
   height: 38px;
   color: #c6d0df;
 }
-#guide {
+#guide,
+#graphics {
   width: auto;
   padding: 0 10px;
   font-weight: 640;
   font-size: 14px;
+}
+#graphics[aria-expanded="true"],
+#graphics.enhanced {
+  background: #347dff22;
+  color: #91bbff;
+}
+#graphicsPanel {
+  position: absolute;
+  right: var(--gutter);
+  top: calc(100% + 8px);
+  width: min(322px, calc(100% - 2 * var(--gutter)));
+  max-height: calc(100dvh - 92px);
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid #96b8ed3b;
+  box-shadow: 0 14px 48px #02071188;
+  overflow: auto;
+}
+#graphicsTitle {
+  font-size: 18px;
+}
+.quality {
+  display: flex;
+  padding: 4px;
+  background: #0c121d;
+  border-radius: 11px;
+}
+.quality label {
+  flex: 1;
+  position: relative;
+}
+.quality input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.quality span {
+  display: block;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 36px;
+  border-radius: 8px;
+  color: #b9c3d3;
+}
+.quality input:checked + span {
+  background: #316ff0;
+  color: white;
+}
+.quality input:focus-visible + span {
+  outline: 2px solid #9dc5ff;
+  outline-offset: 1px;
+}
+.quality input:disabled + span {
+  opacity: 0.5;
+}
+#qualityHint {
+  margin: 13px 2px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #b9c7dc;
+}
+#effects label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin-top: 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#effects span {
+  font: 500 13px var(--mono);
+  color: #91bbff;
+}
+#effects input {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  width: 100%;
+  height: 22px;
+  accent-color: #548fff;
+  cursor: pointer;
+}
+#effects input::-webkit-slider-runnable-track {
+  height: 5px;
+  background: linear-gradient(
+    to right,
+    #548fff var(--level),
+    #344258 var(--level)
+  );
+  border-radius: 5px;
+}
+#effects input::-webkit-slider-thumb {
+  margin-top: -5px;
+}
+#effects input::-moz-range-progress {
+  background-color: #548fff;
+  height: 5px;
+  border-radius: 5px;
 }
 #screen {
   margin-left: 11px;
@@ -185,6 +289,14 @@ main {
   background-size: 46px 46px;
   background-position: center;
   mask-image: linear-gradient(#000a, #000 50%, #0003);
+}
+#space.enhanced {
+  background:
+    radial-gradient(ellipse 43% 67% at 65% 30%, #26588c6b, transparent),
+    radial-gradient(ellipse 47% 76% at 40% 47%, #233c59, #0a1423 72%, #070d17);
+}
+#space.enhanced:before {
+  opacity: 0.5;
 }
 #engine {
   display: block;
@@ -685,11 +797,21 @@ dialog b {
     display: none;
   }
 }
+@media (max-width: 1270px) {
+  #graphics span,
+  #guide span {
+    display: none;
+  }
+  #graphics,
+  #guide {
+    width: 38px;
+    padding: 0;
+  }
+}
 @media (max-width: 1020px) {
   :root {
     --gutter: 23px;
   }
-  #guide span,
   .hint {
     display: none;
   }
@@ -927,6 +1049,17 @@ dialog b {
   }
 }
 @media (max-width: 380px) {
+  .brand svg {
+    width: 26px;
+  }
+  .brand {
+    font-size: 17px;
+  }
+  .utilities button,
+  #guide,
+  #graphics {
+    width: 34px;
+  }
   #layers {
     font-size: 0;
     gap: 0;
@@ -942,7 +1075,12 @@ dialog b {
   .brand {
     font-size: 16px;
   }
-  .utilities button {
+  .utilities {
+    gap: 2px;
+  }
+  .utilities button,
+  #guide,
+  #graphics {
     width: 32px;
   }
   nav {
@@ -955,7 +1093,6 @@ dialog b {
     font-size: 12px;
     padding: 0 9px;
   }
-  #guide span,
   .hint,
   #axis,
   .specs {
@@ -1029,5 +1166,16 @@ dialog b {
   #panel {
     top: 6px;
     max-height: calc(100% - 10px);
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) and (max-width: 690px) {
+  nav button i {
+    display: none;
+  }
+  .brand {
+    font-size: 0;
+  }
+  nav {
+    left: 42%;
   }
 }

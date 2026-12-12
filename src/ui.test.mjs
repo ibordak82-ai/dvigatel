@@ -31,6 +31,31 @@ try {
     );
   await p.locator("#loading").waitFor({ state: "hidden" });
   assert.equal(await p.locator("#labels button:visible").count(), 5);
+  await click("#graphics");
+  assert(await p.isChecked("[value=standard]"));
+  assert(await p.isHidden("#effects"));
+  await click("[value=enhanced]");
+  await wait();
+  assert(await p.isVisible("#effects"));
+  await p.locator("#glow").press("Home");
+  assert.equal(await p.textContent("#glowValue"), "0%");
+  await p.locator("#shadows").press("ArrowRight");
+  assert.equal(await p.textContent("#shadowsValue"), "66%");
+  assert.equal(await p.textContent("output"), "471°");
+  await p.keyboard.press("Escape");
+  assert(await p.isHidden("#graphicsPanel"));
+  await p.reload();
+  await p.locator("#loading").waitFor({ state: "hidden" });
+  await click("#graphics");
+  assert(await p.isChecked("[value=enhanced]"));
+  assert.equal(await p.inputValue("#glow"), "0");
+  assert.equal(await p.inputValue("#shadows"), "66");
+  await click("[value=standard]");
+  await click("#closeGraphics");
+  await wait();
+  console.log(
+    "OK: default graphics, enhanced shaders, controls, persistence and reset",
+  );
   await p.getByRole("button", { name: "Поршень", exact: true }).click();
   assert.equal(await p.textContent("#panel h2"), "Поршень");
   await wait();
@@ -134,6 +159,11 @@ try {
     );
     console.log(width, height, overflow);
     assert.deepEqual(overflow, []);
+    await click("#graphics");
+    const menu = await p.locator("#graphicsPanel").boundingBox();
+    assert(menu && menu.x >= 0 && menu.x + menu.width <= width);
+    assert(menu.y >= 0 && menu.y + menu.height <= height);
+    await p.keyboard.press("Escape");
     if (width < 900) await shot("size" + width);
   }
   assert.deepEqual(errors, []);

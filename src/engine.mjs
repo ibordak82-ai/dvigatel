@@ -20,6 +20,28 @@ const silver = steel(0xd4dce3, 0.86, 0.26),
   copper = steel(0xbd663d, 0.74, 0.31),
   white = steel(0xf6f6ee, 0.16, 0.24);
 const geom = new Map();
+function brushedMetal() {
+  // A narrow strip tiled around each cylinder keeps the machining marks
+  // attached to the part as it turns. Mipmaps soften them at a distance.
+  const width = 64,
+    height = 128;
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const grain = 211 + 26 * Math.sin(35.7 * y) + 9 * Math.cos(5.2 * y);
+    for (let x = 0; x < width; x++) {
+      const i = 4 * (y * width + x);
+      pixels[i + 1] = grain + 8 * Math.sin(x * 2.3 + y * 11.7);
+      pixels[i + 3] = 255;
+    }
+  }
+  const map = new T.DataTexture(pixels, width, height);
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.needsUpdate = true;
+  return map;
+}
 function badge(p) {
   const c = document.createElement("canvas");
   c.width = 1024;
@@ -105,9 +127,57 @@ function bolt(p, x, y, z, size = 0.105, a = "y", dir = 1, m = silver) {
   cyl(g, m, 0, dir * size * 0.44, 0, size, size * 0.8, "y", 6);
   cyl(g, black, 0, dir * size * 0.855, 0, size * 0.47, size * 0.05, "y", 6);
 }
-function pipe(p, m, points, r, n = 30) {
-  const path = new T.CatmullRomCurve3(points.map((v) => new T.Vector3(...v)));
-  return mesh(p, new T.TubeGeometry(path, n, r, 14, false), m);
+function spline(points) {
+  return new T.CatmullRomCurve3(points.map((v) => new T.Vector3(...v)));
+}
+const lining = steel(0x25252b, 0.2, 0.88);
+lining.side = T.BackSide;
+function runner(parent, material, points, radius) {
+  const path = spline(points);
+  const bore = radius - 0.055;
+  mesh(parent, new T.TubeGeometry(path, 44, radius, 28), material);
+  mesh(parent, new T.TubeGeometry(path, 44, bore, 28), lining);
+  const rim = mesh(
+    parent,
+    cache("port" + radius, () => new T.RingGeometry(bore, radius, 28)),
+    material,
+    ...points[0],
+  );
+  if (points[0][2] > 0) rim.rotation.y = pi;
+}
+// The four runners meet in two rows above a tapered collector.
+export function exhaustOutlet(parent) {
+  const outlet = group(parent, 0, 0, -2.86);
+  cyl(outlet, cast, 0, 1.58, 0, 0.61, 0.72, "y", 48, 0.89);
+  cyl(outlet, iron, 0, 1.9, 0, 0.91, 0.14);
+  hoop(outlet, alu, 0, 1.96, 0, 0.89, 0.032);
+  hoop(outlet, iron, 0, 1.24, 0, 0.61, 0.042);
+
+  const elbow = new T.CubicBezierCurve3(
+    new T.Vector3(0, 1.24, 0),
+    new T.Vector3(0, 0.577, 0),
+    new T.Vector3(0.537, 0.04, 0),
+    new T.Vector3(1.2, 0.04, 0),
+  );
+  const bend = new T.CurvePath();
+  bend.add(elbow);
+  bend.add(new T.LineCurve3(elbow.v3, new T.Vector3(3.35, 0.04, 0)));
+  const radius = 0.61,
+    bore = 0.51;
+  mesh(outlet, new T.TubeGeometry(bend, 48, radius, 48), cast);
+  mesh(outlet, new T.TubeGeometry(bend, 48, bore, 48), lining);
+
+  const end = group(outlet, ...bend.getPoint(1).toArray());
+  mesh(end, new T.RingGeometry(bore, radius, 48), alu).rotation.y = pi / 2;
+  hoop(end, silver, -0.025, 0, 0, radius, 0.032, "x");
+  hoop(end, iron, -0.31, 0, 0, radius, 0.035, "x");
+  mesh(
+    end,
+    new T.CylinderGeometry(0.66, 0.66, 0.18, 48, 1, true),
+    alu,
+    -0.17,
+  ).rotation.z = pi / 2;
+  for (const x of [-0.26, -0.08]) hoop(end, silver, x, 0, 0, 0.63, 0.036, "x");
 }
 function profile(p, m, points, x, length, b = 0.025) {
   const shape = new T.Shape(points.map((v) => new T.Vector2(...v)));
@@ -474,7 +544,7 @@ function valve(p, s, dx) {
       i * 0.0057,
       0.159 * sin((i * pi) / 7.5),
     ]);
-  pipe(spring, brass, points, 0.035, 100);
+  mesh(spring, new T.TubeGeometry(spline(points), 100, 0.035, 14), brass);
   return (lift) => {
     valve.position.y = -lift;
     spring.scale.y = 1 - lift / 0.513;
@@ -666,26 +736,29 @@ export function build(scene) {
       tag("rod", q, 0, 1.45, 0.18);
     }
     if (i === 2) tag("plug", spark, 0, 6.74, 0);
-    pipe(
+    const portX = Math.sign(x) * 0.35;
+    const portZ = -2.86 + (i === 0 || i === 3 ? 0.35 : -0.35);
+    runner(
       exhaust,
       copper,
       [
         [x, 5.16, -1.41],
         [x, 5.16, -2.128],
         [x * 0.94, 4.89, -2.67],
-        [x * 0.66, 3.65, -2.74],
-        [x * 0.297, 2.32, -2.63],
-        [0.224 * x, 1.66, -2.56],
+        [x * 0.65, 3.68, portZ],
+        [portX + x * 0.072, 2.55, portZ],
+        [portX, 2.14, portZ],
+        [portX, 1.83, portZ],
       ],
       0.329,
     );
     for (const z of [-1.67, -1.82])
       hoop(exhaust, brass, x, 5.16, z, 0.324, 0.034, "z");
-    pipe(
+    runner(
       inlet,
       iron,
       [
-        [x, 5.17, 1.44],
+        [x, 5.17, 1.41],
         [x, 5.17, 2.03],
         [x, 4.741, 2.611],
         [x, 3.21, 2.437],
@@ -696,17 +769,7 @@ export function build(scene) {
     for (const z of [1.62, 1.98])
       hoop(inlet, alu, x, 5.17, z, 0.393, 0.045, "z");
   }
-  pipe(
-    exhaust,
-    cast,
-    [
-      [0, 1.86, -2.56],
-      [0, 1.06, -2.63],
-      [1.13, 0.36, -2.65],
-      [3.17, 0.04, -2.65],
-    ],
-    0.607,
-  );
+  exhaustOutlet(exhaust);
   box(inlet, cast, 0, 2.88, 2.051, 8.93, 1.217, 1.247, 0.37);
   for (let i = -5; i <= 5; i++)
     box(inlet, iron, 0.737 * i, 2.94, 2.055, 0.088, 1.251, 1.297, 0.341);
@@ -908,7 +971,7 @@ export function build(scene) {
   for (let i = 0; i < 15; i++)
     box(pan, cast, -1.862 + 0.44 * i, -2.301, 0, 0.107, 0.667, 3.426, 0.049);
   bolt(pan, -1.56, -2.363, 1.717, 0.173, "z", 1, brass);
-  tag("block", block, -4.906, 3.41, 0);
+  tag("block", block, -4.17, 2.9, -1.49);
   tag("pan", pan, 2.89, -2, 1.8);
   tag("pulley", drive, -6.17, 0, 0);
   tag("fly", tree, 5.49, 0, -1.88);
@@ -916,7 +979,7 @@ export function build(scene) {
   tag("inlet", inlet, -3.51, 3.1, 2.59);
   tag("head", top, 3.2, 5.37, 1.44);
   tag("exhaust", exhaust, 3.23, 4.28, -2.61);
-  tag("rearPan", pan, -1, -1.93, -1.73);
+  tag("rearPan", pan, -3.2, -1.93, -1.73);
   // Batch repeated pieces while keeping their moving local coordinate systems.
   const bins = new Map();
   tree.traverse((o) => {
@@ -930,9 +993,16 @@ export function build(scene) {
     bins.get(id).items.push(o);
   });
   const batches = [];
+  const machined = [];
   for (const { key, mode, items } of bins.values()) {
     const { geometry, material } = items[0];
     const obj = new T.InstancedMesh(geometry, material.clone(), items.length);
+    if (
+      (geometry.type === "CylinderGeometry" ||
+        geometry.type === "TubeGeometry") &&
+      [silver, alu, chrome, cast, copper].includes(material)
+    )
+      machined.push(obj.material);
     obj.userData.key = key;
     obj.frustumCulled = false;
     obj.castShadow = obj.receiveShadow = true;
@@ -945,6 +1015,14 @@ export function build(scene) {
       items,
       single: items.filter((o) => o.userData.first),
     });
+  }
+  let finish;
+  function setFinish(enhanced) {
+    if (enhanced) finish ??= brushedMetal();
+    for (const material of machined) {
+      material.roughnessMap = enhanced ? finish : null;
+      material.needsUpdate = true;
+    }
   }
   const original = new T.Color(0);
   let lastAngle;
@@ -959,7 +1037,7 @@ export function build(scene) {
     head: [0, 5.2, 0],
     fly: [5.49, 0, 0],
     cover: [0, 6.4, 0],
-    exhaust: [0, 2.6, -2.5],
+    exhaust: [0, 2.15, -2.5],
     inlet: [0, 4, 2.07],
     block: [0, 1.77, 0],
     timing: [-5.5, 3.17, 0],
@@ -1008,6 +1086,7 @@ export function build(scene) {
   }
   return {
     update,
+    setFinish,
     tags,
     objects: batches.map((b) => b.obj),
     count: tree.getObjectsByProperty("isMesh", true).length,
